@@ -2,5 +2,5 @@
 # attributes: title, content, url, author, tag
 # operators: =~ (regex), !~ (not regex), # (contains any of comma list), !# (contains none)
 ignore-article * "title =~ \[Sponsor\]"
-ignore-article "https://simonwillison.net" "url =~ /datasette-"
-ignore-article "https://daringfireball.net" "title =~ ^Copilot Money"
+ignore-article "https://daringfireball.net" "content =~ for sponsoring this week at DF"
+ignore-article "https://simonwillison.net" "content =~ ^<p><strong>Release:</strong>"

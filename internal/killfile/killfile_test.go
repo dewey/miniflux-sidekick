@@ -1,6 +1,7 @@
 package killfile
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -51,5 +52,55 @@ func TestParseErrors(t *testing.T) {
 		if _, err := Parse(strings.NewReader(src)); err == nil {
 			t.Errorf("want error for %q", src)
 		}
+	}
+}
+
+func TestShippedKillfile(t *testing.T) {
+	f, err := os.Open("../../killfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	rules, err := Parse(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name  string
+		entry Entry
+		want  bool
+	}{
+		{"datasette release", Entry{
+			FeedURL: "https://simonwillison.net/atom/everything/",
+			Title:   "datasette-graphql 3.2a0",
+			Content: `<p><strong>Release:</strong> <a href="https://github.com/simonw/datasette-graphql/releases/tag/3.2a0">datasette-graphql 3.2a0</a></p>`,
+		}, true},
+		{"simon article", Entry{
+			FeedURL: "https://simonwillison.net/atom/everything/",
+			Title:   "Adding GraphQL support to Datasette, and assembling queries with Datasette Agent",
+			Content: `<p>I recorded a video about GraphQL.</p>`,
+		}, false},
+		{"gruber sponsor linked post", Entry{
+			FeedURL: "https://daringfireball.net/feeds/main",
+			Title:   "Copilot Money",
+			Content: `<p>My thanks to Copilot Money for sponsoring this week at DF. Copilot Money brings your spending together.</p>`,
+		}, true},
+		{"gruber sponsor department post", Entry{
+			FeedURL: "https://daringfireball.net/feeds/main",
+			Title:   "[Sponsor] Copilot Money",
+			Content: `<p>Copilot Money brings your spending together.</p>`,
+		}, true},
+		{"gruber normal post", Entry{
+			FeedURL: "https://daringfireball.net/feeds/main",
+			Title:   "Microsoft Took the ‘Copilot+ PC’ Brand Out Behind the Shed",
+			Content: `<p>Funny.</p>`,
+		}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, got := Match(rules, tt.entry); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
