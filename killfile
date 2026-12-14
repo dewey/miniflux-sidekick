@@ -1,3 +1,6 @@
-ignore-article "https://www.example.com" "title =~ \[Weekly\sSponsor\]"
-ignore-article "https://xkcd.com/atom.xml" "title # Lunar,Moon"
+# ignore-article "<feed url fragment or *>" "<attribute> <operator> <value>"
+# attributes: title, content, url, author, tag
+# operators: =~ (regex), !~ (not regex), # (contains any of comma list), !# (contains none)
 ignore-article * "title =~ \[Sponsor\]"
+ignore-article "https://simonwillison.net" "url =~ /datasette-"
+ignore-article "https://daringfireball.net" "title =~ ^Copilot Money"

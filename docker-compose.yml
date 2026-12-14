@@ -1,15 +1,17 @@
-version: "3"
 services:
-  app:
-    image: ghcr.io/dewey/miniflux-sidekick/dewey-miniflux-sidekick:latest
+  sidekick:
+    image: ghcr.io/dewey/miniflux-sidekick:latest
     ports:
       - "8080:8080"
+    volumes:
+      - ./killfile:/killfile:ro
+      - ./data:/data
     environment:
-      - MF_ENVIRONMENT=development
-      - MF_PORT=8080
-      - MF_USERNAME=dewey
-      - MF_PASSWORD="changeme"
-      - MF_API_ENDPOINT=https://rss.notmyhostna.me
-      - MF_KILLFILE_URL=https://raw.githubusercontent.com/dewey/miniflux-sidekick/master/killfile
-      - MF_KILLFILE_REFRESH_HOURS=5
-      - MF_REFRESH_INTERVAL=*/5 * * * *
+      MF_API_ENDPOINT: https://rss.example.com
+      MF_API_KEY: changeme
+      MF_KILLFILE: /killfile
+      MF_STATE: /data/hits.jsonl
+      MF_PUBLIC_URL: http://sidekick:8080
+      MF_WEBHOOK_SECRET: changeme
+      MF_INTERVAL: 5m
+      MF_DRY_RUN: "1"
