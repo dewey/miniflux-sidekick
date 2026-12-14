@@ -1,85 +1,61 @@
 # Miniflux Sidekick
 
-This is a sidekick container that runs alongside [Miniflux](https://miniflux.app) which is an Open Source RSS feed reader written in Go. You can check out the source code on [GitHub](https://github.com/miniflux/miniflux).
+A small service that runs next to [Miniflux](https://miniflux.app). It marks unread entries as read when they match a killfile rule, and publishes a weekly feed that lists what it filtered and which rule matched. Nothing is deleted. Filtered entries stay in Miniflux as read.
 
-The goal is to support so called [Killfiles](https://en.wikipedia.org/wiki/Kill_file) to filter out items you don't want to see. You can think of it as an ad-blocker for your feed reader. The items are not deleted, they are just marked as *read* so you can still find all items in your feed reader if you have to.
+Miniflux has its own block rules, but they drop entries before they are stored and give no way to see what was dropped. Use the sidekick for patterns you want to review.
 
-## Features
-
-- Supports a subset of so called UseNet killfiles rules
-- Supports remote killfile (Share one killfile with other people, similar to ad-blocking lists)
-- Supports local killfiles on disk
-
-## Supported Rules
-
-The general format of the `killfile` is:
+## Killfile
 
 ```
-ignore-article "<feed>" "<filterexpr>"
+ignore-article "<feed url fragment or *>" "<attribute> <operator> <value>"
 ```
 
-### `<feed>`
+Attributes: `title`, `content`, `url`, `author`, `tag`.
 
-This contains the URL of the feed that should be matched. It fuzzy matches the URL so if you only have one feed just use the base URL of the site. Example: `https://example.com` if the feed is on `https://example.com/rss/atom.xml`. A wildcard selector of `*` is also supported instead of the URL.
+Operators: `=~` regex (Go RE2), `!~` no regex match, `#` contains any word of a comma list, `!#` contains none.
 
-### `<filterexpr>` Filter Expressions
-
-From the [available rule set](https://newsboat.org/releases/2.15/docs/newsboat.html#_filter_language) and attributes (`Table 5. Available Attributes`) only a small subset are supported right now. These should cover most use cases already though.
-
-**Attributes**
-
-- `title`
-- `content`
-
-**Comparison Operators**
-
-- `=~`: test whether regular expression matches
-- `!~`: logical negation of the `=~` operator
-- `#`: contains; this operator matches if a word is contained in a list of space-separated words (useful for matching tags, see below)
-- `!#`: contains not; the negation of the `#` operator
-
-
-
-### Example
-
-Here's an example of what a `killfile` could look like with these rules. 
-
-This one marks all feed items as read that have a `[Sponsor]` string in the title.
-```
-ignore-article "https://www.example.com" "title =~ \[Sponsor\]"
-```
-
-This one filters out all feed items that have the word `Lunar` OR `moon` in there.
-```
-ignore-article "https://xkcd.com/atom.xml" "title # Lunar,Moon"
-```
-
-This one filters out all feed items that have the word `lunar` OR `moon` in there and is case insensitive.
-```
-ignore-article "https://xkcd.com/atom.xml" "title =~ (?i)(lunAR|MOON)"
-```
-
-### Testing rules
-
-There are tests in `filter/` that can be used to easily test rules or add new comparison operators.
-
-## Deploy
-
-There are the environment variables that can be set. If you want to use a local file you can set `MF_KILLFILE_PATH="~/path/to/killfile"`. A local killfile always overwrites a remote one, even if the remote killfile URL is set (`MF_KILLFILE_URL`). `MF_USERNAME`, `MF_PASSWORD` and `MF_API_ENDPOINT` are your Miniflux credentials. If `MF_REFRESH_INTERVAL` isn't set it's running on every 30 minutes of every hour (`0 30 * * * *`).
+The first matching rule wins. A rule only applies to feeds whose URL contains the feed fragment. Invalid rules stop the service at start. A broken reload keeps the old rules and logs the error.
 
 ```
-export MF_ENVIRONMENT=development
-export MF_PORT=8181
-export MF_USERNAME=dewey
-export MF_PASSWORD="changeme"
-export MF_API_ENDPOINT=https://rss.notmyhostna.me
-export MF_KILLFILE_URL=https://raw.githubusercontent.com/dewey/miniflux-sidekick/master/killfile
-export MF_REFRESH_INTERVAL="0 30 * * * *"
-export MF_KILLFILE_REFRESH_HOURS=2
+ignore-article * "title =~ \[Sponsor\]"
+ignore-article "https://simonwillison.net" "url =~ /datasette-"
 ```
 
-There's also a Dockerfile and Docker Compose file included so you can easily run it via `docker-compose -f docker-compose.yml up -d`.
+## Weekly digest feed
 
-## See Also
+`GET /feed.json` is an JSON Feed with one entry per completed ISO week. Each entry lists the filtered posts grouped by rule. Subscribe to it in Miniflux with the `MF_PUBLIC_URL` address. The sidekick never filters its own feed.
 
-Miniflux v2.0.25 added built-in support for [filtering rules](https://miniflux.app/docs/rules.html#filtering-rules).
+Miniflux refuses private network addresses for feeds. If the sidekick runs on the same host, set `FETCHER_ALLOW_PRIVATE_NETWORKS=1` on Miniflux.
+
+`GET /` shows the active rules.
+
+## Webhook
+
+Set `MF_WEBHOOK_SECRET` to enable `POST /webhook`. In Miniflux, go to Settings, Integrations, Webhook. Enable it, set the URL to `<MF_PUBLIC_URL>/webhook` and copy the secret Miniflux shows. Every correctly signed request starts a sweep right away. The payload is ignored and the sweep reads entries from the API, so a missed webhook (Miniflux does not retry) is caught by the next timed sweep. Requests that arrive during a sweep are merged into one follow-up sweep.
+
+If the sidekick runs on a private network, set `INTEGRATION_ALLOW_PRIVATE_NETWORKS=1` on Miniflux.
+
+## Configuration
+
+Every setting is a flag or an `MF_` environment variable.
+
+| Env | Meaning |
+| --- | --- |
+| `MF_API_ENDPOINT` | Miniflux base URL |
+| `MF_API_KEY` | Miniflux API key (Settings, API Keys) |
+| `MF_KILLFILE` | killfile path or http(s) URL |
+| `MF_STATE` | file that records filtered entries |
+| `MF_PUBLIC_URL` | URL Miniflux uses to reach the sidekick, no trailing slash |
+| `MF_WEBHOOK_SECRET` | optional, enables `POST /webhook` |
+| `MF_INTERVAL` | time between sweeps and rule reloads, default `5m` |
+| `MF_ADDR` | listen address, default `:8080` |
+| `MF_DRY_RUN` | any value: log matches, change nothing, record nothing |
+
+Start with `MF_DRY_RUN` set and read the log before turning it off.
+
+## Run
+
+```
+docker compose up
+go test ./...
+```
